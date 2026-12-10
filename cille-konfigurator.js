@@ -4263,7 +4263,7 @@ three/build/three.module.js:
     }
     root.appendChild(builder);
     (document.head || document.documentElement).appendChild(sheet);
-    content.appendChild(root);
+    content.insertBefore(root, content.firstChild);
     if (builder.activePart) builder.setActivePart(builder.activePart);
   }
 
@@ -4319,3 +4319,173 @@ three/build/three.module.js:
   }
 })();
 
+
+/* ===== ÇİLLE — Sepet bağlantısı (parçaları ikas sepetine ekler) ===== */
+(function () {
+  'use strict';
+  if (window.__cilleCartV1) return;
+  window.__cilleCartV1 = true;
+
+  var PRODUCTS = { outer: '/dis-basliklar', inner: '/ic-basliklar', base: '/kubik-1', bulb: '/kendi-lambani-kendin-olustur' };
+  var OUTER = { clear: 'Şeffaf', white: 'Vanilya', purple: 'Şeffaf Mor', green: 'Şeffaf Yeşil', gray: 'Şeffaf Koyu Gri' };
+  var INNER = { red: 'Kırmızı', purple: 'Koyu Mor', mint: 'Gökyüzü', orange: 'Gün Batımı', pink: 'Toz Pembe', yellow: 'Limoncello', green: 'Şeffaf Yeşil', gray: 'Şeffaf Koyu Gri', white: 'Vanilya' };
+  var BASE = { red: 'Kırmızı', purple: 'Mor', mint: 'Gökyüzü', orange: 'Gün Batımı', pink: 'Toz Pembe', yellow: 'Limoncello', green: 'Zeytin', gray: 'Koyu Gri', white: 'Vanilya' };
+  var FALLBACK_URL = '/pages/kendilambaniolustur';
+
+  var catalog = null, loading = null;
+
+  function norm(s) { return String(s || '').normalize('NFC').trim().toLocaleLowerCase('tr-TR'); }
+
+  function loadProduct(path) {
+    return fetch(path, { credentials: 'same-origin' }).then(function (r) { return r.text(); }).then(function (html) {
+      var m = html.match(/<script id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/);
+      var p = JSON.parse(m[1]).props.pageProps.pageSpecificData;
+      return p.variants.filter(function (v) { return v.isActive !== false && !v.deleted; }).map(function (v) {
+        var price = v.prices && v.prices[0] || {};
+        return {
+          id: v.id,
+          names: (v.variantValues || []).map(function (x) { return norm(x.name); }),
+          price: price.discountPrice || price.sellPrice || 0
+        };
+      });
+    });
+  }
+
+  function loadCatalog() {
+    if (catalog) return Promise.resolve(catalog);
+    if (loading) return loading;
+    var keys = Object.keys(PRODUCTS);
+    loading = Promise.all(keys.map(function (k) { return loadProduct(PRODUCTS[k]); })).then(function (lists) {
+      catalog = {};
+      keys.forEach(function (k, i) { catalog[k] = lists[i]; });
+      return catalog;
+    }).catch(function (e) { loading = null; throw e; });
+    return loading;
+  }
+
+  function find(list, wanted) {
+    wanted = wanted.map(norm);
+    return (list || []).find(function (v) {
+      return wanted.every(function (w) { return v.names.indexOf(w) !== -1; });
+    }) || null;
+  }
+
+  function wantedItems(b, withBulb) {
+    var sel = b.effectiveSelection || b.selection || {};
+    var closed = b.shadeId === 'closed';
+    var model = b.modelId === 'neko' ? 'Neko Altlık' : 'Kübik Altlık';
+    var items = [
+      { part: 'Dış başlık', list: 'outer', want: [closed ? 'Kapalı Başlık' : 'Açık Başlık', closed ? 'Vanilya' : OUTER[sel.outer]] },
+      { part: 'İç başlık', list: 'inner', want: [INNER[sel.inner]] },
+      { part: 'Altlık', list: 'base', want: [model, BASE[sel.base]] }
+    ];
+    if (withBulb) items.push({ part: 'Ampul + duy', list: 'bulb', want: [] });
+    return items;
+  }
+
+  function resolve(b, withBulb) {
+    return wantedItems(b, withBulb).map(function (it) {
+      var v = it.want.some(function (w) { return !w; }) ? null
+        : (it.want.length ? find(catalog[it.list], it.want) : (catalog[it.list] || [])[0]);
+      return { part: it.part, variant: v, label: it.want.join(' / ') };
+    });
+  }
+
+  function money(n) { return n.toLocaleString('tr-TR') + ' ₺'; }
+
+  function enhance(b) {
+    var sr = b.shadowRoot;
+    if (!sr || sr.querySelector('.cille-cart-extra')) return;
+    var area = sr.querySelector('.cart-area');
+    var btn = sr.querySelector('.cart-button');
+    if (!area || !btn) return;
+
+    var style = document.createElement('style');
+    style.textContent =
+      '.cart-area{flex-direction:column;align-items:center;gap:14px}' +
+      '.cille-cart-extra{display:flex;flex-direction:column;align-items:center;gap:10px;width:100%}' +
+      '.cille-bulb{display:flex;align-items:center;gap:10px;font-size:17px;cursor:pointer;user-select:none}' +
+      '.cille-bulb input{width:20px;height:20px;accent-color:#202020;cursor:pointer}' +
+      '.cille-total{font-size:20px;font-weight:600}' +
+      '.cille-msg{font-size:15px;min-height:1.3em;text-align:center}' +
+      '.cille-msg a{color:inherit}' +
+      '.cart-button{cursor:pointer}.cart-button:disabled{opacity:.55;cursor:default}';
+    sr.appendChild(style);
+
+    var extra = document.createElement('div');
+    extra.className = 'cille-cart-extra';
+    extra.innerHTML =
+      '<label class="cille-bulb"><input type="checkbox"> Ampul + duy ekle <span class="cille-bulb-price"></span></label>' +
+      '<div class="cille-total">&nbsp;</div>';
+    area.insertBefore(extra, btn);
+    var msg = document.createElement('div');
+    msg.className = 'cille-msg';
+    msg.setAttribute('aria-live', 'polite');
+    area.appendChild(msg);
+
+    var bulb = extra.querySelector('input');
+    var totalEl = extra.querySelector('.cille-total');
+    var bulbPriceEl = extra.querySelector('.cille-bulb-price');
+    var busy = false;
+
+    function refresh() {
+      if (!catalog) return;
+      var res = resolve(b, bulb.checked);
+      var missing = res.filter(function (r) { return !r.variant; });
+      var total = res.reduce(function (s, r) { return s + (r.variant ? r.variant.price : 0); }, 0);
+      var bv = (catalog.bulb || [])[0];
+      bulbPriceEl.textContent = bv ? '(+' + money(bv.price) + ')' : '';
+      totalEl.textContent = 'Toplam: ' + money(total);
+      btn.disabled = busy || missing.length > 0;
+      btn.title = missing.length ? 'Bu seçim şu an satışta değil: ' + missing.map(function (m) { return m.part + ' ' + m.label; }).join(', ') : '';
+      if (!busy) msg.textContent = missing.length ? 'Bu renk seçimi şu an satışta değil.' : '';
+    }
+
+    btn.disabled = true;
+    btn.textContent = 'Sepete Ekle';
+    bulb.addEventListener('change', refresh);
+    b.addEventListener('cille:change', function () { setTimeout(refresh, 0); });
+    sr.addEventListener('click', function () { setTimeout(refresh, 0); });
+
+    btn.addEventListener('click', function () {
+      if (busy || !catalog) return;
+      var res = resolve(b, bulb.checked);
+      if (res.some(function (r) { return !r.variant; })) return refresh();
+      if (typeof window.addToCart !== 'function') {
+        msg.innerHTML = 'Sepete otomatik eklenemedi. Parçaları <a href="#0">aşağıdan</a> ekleyebilirsin.';
+        return;
+      }
+      busy = true; btn.disabled = true; btn.textContent = 'Ekleniyor…'; msg.textContent = '';
+      var ok = 0;
+      res.reduce(function (chain, r) {
+        return chain.then(function () {
+          return Promise.resolve(window.addToCart({ variantId: r.variant.id, quantity: 1 })).then(function (out) {
+            if (out && out.success) ok++;
+          });
+        });
+      }, Promise.resolve()).catch(function () {}).then(function () {
+        busy = false; btn.textContent = 'Sepete Ekle';
+        if (ok === res.length) {
+          msg.innerHTML = 'Lamban sepete eklendi. <a href="/cart">Sepete git →</a>';
+        } else if (ok > 0) {
+          msg.innerHTML = 'Bazı parçalar eklenemedi (' + ok + '/' + res.length + '). <a href="/cart">Sepeti kontrol et</a>';
+        } else {
+          msg.textContent = 'Sepete eklenemedi, lütfen tekrar dene.';
+        }
+        refresh();
+      });
+    });
+
+    loadCatalog().then(refresh).catch(function (e) {
+      console.error('Çille sepet:', e);
+      msg.textContent = 'Fiyatlar yüklenemedi, sayfayı yenileyip tekrar dene.';
+    });
+  }
+
+  function tick() {
+    var b = document.querySelector('#cille-configurator-page cille-lamp-builder');
+    if (b && b.shadowRoot) enhance(b);
+  }
+  setInterval(tick, 700);
+  tick();
+})();
