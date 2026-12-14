@@ -4338,7 +4338,7 @@ three/build/three.module.js:
   function norm(s) { return String(s || '').normalize('NFC').trim().toLocaleLowerCase('tr-TR'); }
 
   function loadProduct(path) {
-    return fetch(path, { credentials: 'same-origin' }).then(function (r) { return r.text(); }).then(function (html) {
+    return fetch(path + (path.indexOf('?') < 0 ? '?' : '&') + '_t=' + Date.now(), { credentials: 'same-origin', cache: 'no-store' }).then(function (r) { return r.text(); }).then(function (html) {
       var m = html.match(/<script id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/);
       var p = JSON.parse(m[1]).props.pageProps.pageSpecificData;
       return p.variants.filter(function (v) { return v.isActive !== false && !v.deleted; }).map(function (v) {
@@ -4405,14 +4405,14 @@ three/build/three.module.js:
     style.textContent = [
       '.cart-area{flex-direction:column;align-items:center;gap:18px}',
       '.cille-cart-extra{display:flex;flex-direction:column;align-items:center;gap:18px;width:100%}',
-      '.cille-bulb{display:flex;align-items:center;gap:18px;width:100%;box-sizing:border-box;padding:18px 22px;background:#fff;border-radius:26px;box-shadow:0 6px 22px rgba(0,0,0,.07);cursor:pointer;user-select:none;-webkit-tap-highlight-color:transparent}',
+      '.cille-bulb{position:relative;display:flex;align-items:center;gap:18px;width:100%;box-sizing:border-box;padding:18px 22px;background:#fff;border-radius:26px;box-shadow:0 6px 22px rgba(0,0,0,.07);cursor:pointer;user-select:none;-webkit-tap-highlight-color:transparent}',
       '.cille-bulb-icon{flex:0 0 56px;width:56px;height:56px;border-radius:50%;background:#faf5f0;display:flex;align-items:center;justify-content:center;color:#3a2a20}',
       '.cille-bulb-icon svg{width:28px;height:28px}',
       '.cille-bulb-sep{flex:0 0 1px;align-self:stretch;background:#ece6e0;margin:4px 0}',
       '.cille-bulb-text{flex:1;display:flex;flex-direction:column;align-items:flex-start;gap:6px;min-width:0}',
       '.cille-bulb-title{font-size:18px;font-weight:600;color:#3a2a20;line-height:1.25}',
       '.cille-bulb-price{display:inline-block;padding:3px 12px;border-radius:999px;background:#f6eee6;color:#3a2a20;font-size:14px;font-weight:500}',
-      '.cille-bulb input{position:absolute;opacity:0;width:1px;height:1px;pointer-events:none}',
+      '.cille-bulb input{position:absolute;left:0;top:0;opacity:0;width:1px;height:1px;margin:0;pointer-events:none}',
       '.cille-bulb-switch{flex:0 0 54px;width:54px;height:32px;box-sizing:border-box;border:1px solid #aaa;border-radius:999px;background:#d0d0d0;padding:3px;transition:background .18s}',
       '.cille-bulb-switch::before{content:"";display:block;width:24px;height:24px;background:#fff;border-radius:50%;box-shadow:0 1px 2px #0002;transition:transform .18s}',
       '.cille-bulb input:checked ~ .cille-bulb-switch{background:#424242}',
@@ -4467,13 +4467,24 @@ three/build/three.module.js:
       totalEl.textContent = 'Toplam: ' + money(total);
       btn.disabled = busy || missing.length > 0;
       btn.title = missing.length ? 'Bu seçim şu an satışta değil: ' + missing.map(function (m) { return m.part + ' ' + m.label; }).join(', ') : '';
-      if (!busy) msg.textContent = missing.length ? 'Bu renk seçimi şu an satışta değil.' : '';
+      if (!busy) {
+        if (missing.length) { msg.textContent = 'Bu renk seçimi şu an satışta değil.'; msg.dataset.kind = 'missing'; }
+        else if (msg.dataset.kind === 'missing') { msg.textContent = ''; msg.dataset.kind = ''; }
+      }
     }
 
     btn.disabled = true;
     btn.textContent = 'Sepete Ekle';
-    bulb.addEventListener('change', refresh);
-    b.addEventListener('cille:change', function () { setTimeout(refresh, 0); });
+    function clearDone() { if (msg.dataset.kind === 'done') { msg.textContent = ''; msg.dataset.kind = ''; } }
+    bulb.addEventListener('change', function () { clearDone(); refresh(); });
+    // Etikete tıklayınca tarayıcı gizli kutuya odaklanıp sayfayı kaydırmasın
+    extra.querySelector('.cille-bulb').addEventListener('click', function (e) {
+      if (e.target === bulb) return;
+      e.preventDefault();
+      bulb.checked = !bulb.checked;
+      bulb.dispatchEvent(new Event('change'));
+    });
+    b.addEventListener('cille:change', function () { clearDone(); setTimeout(refresh, 0); });
     sr.addEventListener('click', function () { setTimeout(refresh, 0); });
 
     btn.addEventListener('click', function () {
@@ -4501,6 +4512,7 @@ three/build/three.module.js:
         } else {
           msg.textContent = 'Sepete eklenemedi, lütfen tekrar dene.';
         }
+        msg.dataset.kind = 'done';
         refresh();
       });
     });
