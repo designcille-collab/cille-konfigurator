@@ -4248,8 +4248,7 @@ three/build/three.module.js:
         overflow:hidden;isolation:isolate;color-scheme:light;
       }
       @media(max-width:760px){
-        #${ROOT_ID}{height:auto;overflow:visible;}
-        #${ROOT_ID} > cille-lamp-builder{height:auto!important;}
+        #${ROOT_ID}{height:calc(100vh - var(--cille-header,64px));height:calc(100svh - var(--cille-header,64px));min-height:520px;overflow:hidden;}
       }
       #${ROOT_ID} > cille-lamp-builder{
         display:block!important;width:100%!important;height:100%!important;
@@ -4423,11 +4422,12 @@ three/build/three.module.js:
       '.cille-msg a{color:inherit}',
       '.cart-button{cursor:pointer}.cart-button:disabled{opacity:.55;cursor:default}',
       '.detail-summary{font-size:18px!important}.detail-dot{flex-basis:18px!important;height:18px!important}.detail-explanation{font-size:15px!important}',
+      '.match,.detail-summary,.detail-explanation{display:none!important}',
       '@media(max-width:760px){',
-      '  :host{height:auto!important;overflow:visible!important}',
-      '  .builder{display:block!important;height:auto!important;overflow:visible!important}',
-      '  .stage{height:62svh;min-height:420px;max-height:640px}',
-      '  .panel{overflow:visible!important;overscroll-behavior:auto!important;padding-bottom:48px!important}',
+      '  :host{height:100%!important;overflow:hidden!important}',
+      '  .builder{grid-template-rows:minmax(0,44%) minmax(0,56%)!important}',
+      '  .model-label{font-size:40px!important;letter-spacing:-1.5px!important}.eyebrow{margin-bottom:6px!important}',
+      '  .panel{overscroll-behavior-y:auto!important;-webkit-overflow-scrolling:touch;padding-bottom:calc(40px + env(safe-area-inset-bottom))!important}',
       '  .cille-bulb{padding:14px 16px;gap:14px;border-radius:22px}',
       '  .cille-bulb-icon{flex-basis:46px;width:46px;height:46px}.cille-bulb-icon svg{width:24px;height:24px}',
       '  .cille-bulb-title{font-size:16px}.cille-bulb-price{font-size:13px}',
@@ -4439,10 +4439,10 @@ three/build/three.module.js:
     var extra = document.createElement('div');
     extra.className = 'cille-cart-extra';
     extra.innerHTML =
-      '<label class="cille-bulb"><input type="checkbox">' +
+      '<label class="cille-bulb"><input type="checkbox" checked>' +
       '<span class="cille-bulb-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2V16h5v-.1c0-.8.4-1.5 1-2A6 6 0 0 0 12 3z"/><path d="M12 0.5v0M4.5 3.5l1 1M19.5 3.5l-1 1"/></svg></span>' +
       '<span class="cille-bulb-sep" aria-hidden="true"></span>' +
-      '<span class="cille-bulb-text"><span class="cille-bulb-title">Ampul + duy ekle</span><span class="cille-bulb-price"></span></span>' +
+      '<span class="cille-bulb-text"><span class="cille-bulb-title">Ampul + duy takımı (kumaş kablo) ekle</span><span class="cille-bulb-price"></span></span>' +
       '<span class="cille-bulb-switch" aria-hidden="true"></span></label>' +
       '<div class="cille-total">&nbsp;</div>';
     area.insertBefore(extra, btn);
@@ -4523,7 +4523,15 @@ three/build/three.module.js:
     });
   }
 
+  function headerVar() {
+    var r = document.getElementById('cille-configurator-page');
+    if (!r) return;
+    var v = Math.min(160, Math.max(0, r.getBoundingClientRect().top + window.scrollY));
+    r.style.setProperty('--cille-header', Math.round(v) + 'px');
+  }
+  window.addEventListener('resize', headerVar);
   function tick() {
+    headerVar();
     var b = document.querySelector('#cille-configurator-page cille-lamp-builder');
     if (b && b.shadowRoot) enhance(b);
   }
